@@ -96,9 +96,12 @@ const eventSchema = new mongoose.Schema(
     }],
     status: {
       type: String,
-      enum: ['draft', 'published', 'cancelled', 'completed'],
-      default: 'published'
+      enum: ['draft', 'pending', 'published', 'rejected', 'cancelled', 'completed'],
+      default: 'draft'
     },
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    approvedAt: { type: Date },
+    rejectionReason: { type: String, default: '' },
     prizes: [
       {
         position: { type: String, trim: true },

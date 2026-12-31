@@ -3,20 +3,74 @@ const Event = require('../models/Event');
 const Registration = require('../models/Registration');
 const ApiError = require('../utils/apiError');
 const { sendResponse } = require('../utils/apiResponse');
+const { notifyStudentsAboutNewEvent } = require('../utils/notificationService');
 
-// @desc    List all pending organizer verification applications
-// @route   GET /api/admin/organizers/pending
+// @desc    List all pending event submissions
+// @route   GET /api/admin/events/pending
 // @access  Private (Admin)
-const getPendingOrganizers = async (req, res, next) => {
+const getPendingEvents = async (req, res, next) => {
   try {
-    const pendingUsers = await User.find({
-      'organizerApplication.status': 'pending'
-    }).select('-password');
+    const pendingEvents = await Event.find({ status: 'pending' })
+      .populate('organizer', 'name email college')
+      .sort({ createdAt: -1 });
+    return sendResponse(res, 200, 'Pending events retrieved.', { count: pendingEvents.length, events: pendingEvents });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    return sendResponse(res, 200, 'Pending organizer applications retrieved.', {
-      count: pendingUsers.length,
-      applications: pendingUsers
+// @desc    Approve an event submission
+// @route   PUT /api/admin/events/:id/approve
+// @access  Private (Admin)
+
+const approveEvent = async (req, res, next) => {
+  try {
+    const event = await Event.findById(req.params.id);
+
+    if (!event) {
+      return next(new ApiError(404, 'Event not found'));
+    }
+
+    if (event.status !== 'pending') {
+      return next(
+        new ApiError(400, `Event status is ${event.status}, cannot approve`)
+      );
+    }
+
+    event.status = 'published';
+    event.approvedBy = req.user._id;
+    event.approvedAt = new Date();
+
+    await event.save();
+
+    // Notify students only after successful publication.
+    notifyStudentsAboutNewEvent(event).catch((error) => {
+      console.error('[Admin] Event notification failed:', error.message);
     });
+
+    return sendResponse(res, 200, 'Event approved and published.', { event });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+// @desc    Reject an event submission
+// @route   PUT /api/admin/events/:id/reject
+// @access  Private (Admin)
+const rejectEvent = async (req, res, next) => {
+  try {
+    const { reason } = req.body;
+    const event = await Event.findById(req.params.id);
+    if (!event) return next(new ApiError(404, 'Event not found'));
+    if (event.status !== 'pending') return next(new ApiError(400, `Event status is ${event.status}, cannot reject`));
+    event.status = 'rejected';
+    event.approvedBy = req.user._id; // reviewer
+    event.approvedAt = new Date();
+    event.rejectionReason = reason || 'No reason provided';
+    await event.save();
+    return sendResponse(res, 200, 'Event rejected.', { event });
   } catch (error) {
     next(error);
   }
@@ -140,10 +194,42 @@ const listUsers = async (req, res, next) => {
   }
 };
 
+
+// @desc Get all pending organizer applications
+// @route GET /api/admin/organizers/pending
+// @access Private (Admin)
+const getPendingOrganizers = async (req, res, next) => {
+  try {
+    const organizers = await User.find({
+      'organizerApplication.status': 'pending'
+    })
+      .select('-password')
+      .sort({ 'organizerApplication.appliedAt': -1 });
+
+    return sendResponse(
+      res,
+      200,
+      'Pending organizer applications retrieved.',
+      {
+        count: organizers.length,
+        organizers
+      }
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+
 module.exports = {
   getPendingOrganizers,
   approveOrganizer,
   rejectOrganizer,
   getPlatformMetrics,
-  listUsers
+  listUsers,
+  // New event workflow
+  getPendingEvents,
+  approveEvent,
+  rejectEvent
 };
+

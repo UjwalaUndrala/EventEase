@@ -27,8 +27,25 @@ const createEvent = async (req, res, next) => {
       contactPhone
     } = req.body;
 
-    if (!title || !shortDescription || !description || !category || !college || !venue?.location || !startDate || !endDate || !registrationDeadline || !capacity || !contactEmail) {
-      return next(new ApiError(400, 'Please provide all mandatory event fields including title, category, venue, dates, capacity, and contact info.'));
+    if (
+      !title ||
+      !shortDescription ||
+      !description ||
+      !category ||
+      !(college || req.user.college) ||
+      !venue?.location ||
+      !startDate ||
+      !endDate ||
+      !registrationDeadline ||
+      !capacity ||
+      !(contactEmail || req.user.email)
+    ) {
+      return next(
+        new ApiError(
+          400,
+          'Please provide all mandatory event fields. Check your college and contact email in your profile.'
+        )
+      );
     }
 
     const start = new Date(startDate);
@@ -66,7 +83,7 @@ const createEvent = async (req, res, next) => {
       rules: rules || [],
       contactEmail: contactEmail || req.user.email,
       contactPhone: contactPhone || req.user.phone || '',
-      status: 'published'
+      status: 'pending'
     });
 
     return sendResponse(res, 201, 'Event published successfully.', { event });

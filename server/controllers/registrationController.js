@@ -3,6 +3,8 @@ const Registration = require('../models/Registration');
 const ApiError = require('../utils/apiError');
 const { sendResponse } = require('../utils/apiResponse');
 const generateTicketCode = require('../utils/generateTicketCode');
+const sendEmail = require('../utils/emailService');
+const PDFDocument = require('pdfkit');
 
 // @desc    Register a student for an event (Atomic Capacity & Deadline Validation)
 // @route   POST /api/registrations
@@ -77,6 +79,35 @@ const registerForEvent = async (req, res, next) => {
     const populatedRegistration = await Registration.findById(registration._id).populate({
       path: 'event',
       select: 'title category college venue startDate endDate bannerUrl'
+    });
+
+    // Send registration confirmation email (without blocking registration)
+    sendEmail({
+      to: req.user.email,
+      subject: `Registration Confirmed - ${updatedEvent.title}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2 style="color: #4F46E5;">EventEase - Registration Confirmed!</h2>
+
+          <p>Hello ${req.user.name},</p>
+
+          <p>Your registration has been successfully confirmed.</p>
+
+          <h3>${updatedEvent.title}</h3>
+
+          <p><strong>Event Category:</strong> ${updatedEvent.category}</p>
+
+          <p><strong>Your Ticket Code:</strong></p>
+          <h2 style="color: #4F46E5;">${ticketCode}</h2>
+
+          <p>Please keep your ticket code safe. You will need it for event check-in.</p>
+
+          <p>Thank you for using EventEase!</p>
+          <p>Best regards,<br/>EventEase Team</p>
+        </div>
+      `
+    }).catch(error => {
+      console.error('[Email] Registration notification error:', error.message);
     });
 
     return sendResponse(res, 201, 'Registration confirmed! Your e-ticket has been generated.', {
@@ -222,10 +253,139 @@ const checkInParticipant = async (req, res, next) => {
   }
 };
 
+// @desc    Download attendance certificate
+// @route   GET /api/registrations/:id/certificate
+// @access  Private (Student Owner, Admin)
+const downloadCertificate = async (req, res, next) => {
+  try {
+    const registration = await Registration.findById(req.params.id)
+      .populate('event', 'title startDate college');
+
+    if (!registration) {
+      return next(new ApiError(404, 'Registration not found.'));
+    }
+
+    // Only the student who registered or an admin can download
+    if (
+      registration.student.toString() !== req.user._id.toString() &&
+      req.user.role !== 'admin'
+    ) {
+      return next(new ApiError(403, 'You can only download your own certificate.'));
+    }
+
+    // Certificate is available only after attendance
+    if (registration.status !== 'attended') {
+      return next(new ApiError(403, 'Certificate is available only after event attendance is verified.'));
+    }
+
+    if (!registration.event) {
+      return next(new ApiError(404, 'Event details not found.'));
+    }
+
+    const doc = new PDFDocument({
+      size: 'A4',
+      layout: 'landscape',
+      margin: 50
+    });
+
+    const filename = `EventEase-Certificate-${registration.ticketCode}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"`
+    );
+
+    doc.pipe(res);
+
+    // Certificate border
+    doc.lineWidth(4)
+      .strokeColor('#4F46E5')
+      .rect(25, 25, 792, 545)
+      .stroke();
+
+    doc.lineWidth(1)
+      .strokeColor('#C7D2FE')
+      .rect(35, 35, 772, 525)
+      .stroke();
+
+    // Certificate content
+    doc.moveDown(3);
+
+    doc.font('Helvetica-Bold')
+      .fontSize(18)
+      .fillColor('#4F46E5')
+      .text('EVENTEASE', { align: 'center' });
+
+    doc.moveDown(1);
+
+    doc.fontSize(32)
+      .fillColor('#1E293B')
+      .text('CERTIFICATE OF PARTICIPATION', { align: 'center' });
+
+    doc.moveDown(1);
+
+    doc.font('Helvetica')
+      .fontSize(17)
+      .fillColor('#475569')
+      .text('This certificate is proudly presented to', { align: 'center' });
+
+    doc.moveDown(0.7);
+
+    doc.font('Helvetica-Bold')
+      .fontSize(29)
+      .fillColor('#4F46E5')
+      .text(registration.studentSnapshot.name, { align: 'center' });
+
+    doc.moveDown(0.8);
+
+    doc.font('Helvetica')
+      .fontSize(16)
+      .fillColor('#475569')
+      .text('for successfully attending the event', { align: 'center' });
+
+    doc.moveDown(0.7);
+
+    doc.font('Helvetica-Bold')
+      .fontSize(23)
+      .fillColor('#1E293B')
+      .text(registration.event.title, { align: 'center' });
+
+    doc.moveDown(1);
+
+    const eventDate = registration.event.startDate
+      ? new Date(registration.event.startDate).toLocaleDateString('en-IN')
+      : 'Event date unavailable';
+
+    doc.font('Helvetica')
+      .fontSize(13)
+      .fillColor('#475569')
+      .text(`Event Date: ${eventDate}`, { align: 'center' });
+
+    doc.moveDown(2);
+
+    doc.fontSize(11)
+      .text(`Certificate ID: ${registration.ticketCode}`, { align: 'center' });
+
+    doc.moveDown(1);
+
+    doc.font('Helvetica-Bold')
+      .fontSize(14)
+      .fillColor('#4F46E5')
+      .text('EventEase Team', { align: 'center' });
+
+    doc.end();
+
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   registerForEvent,
   cancelRegistration,
   getMyRegistrations,
   getEventParticipants,
-  checkInParticipant
+  checkInParticipant,
+  downloadCertificate
 };

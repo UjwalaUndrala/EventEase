@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorMiddleware');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 // Route imports
 const authRoutes = require('./routes/authRoutes');
@@ -74,6 +75,7 @@ app.use('/api/events', eventRoutes);
 app.use('/api/registrations', registrationRoutes);
 app.use('/api/organizers', organizerRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Root welcome endpoint
 app.get('/', (req, res) => {

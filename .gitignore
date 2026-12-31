@@ -9,6 +9,8 @@ node_modules/
 .env.development.local
 .env.test.local
 .env.production.local
+server/.env
+client/.env
 
 # Local Database & Logs
 .mongodata/
@@ -28,3 +30,6 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Environment example files are safe to publish
+!.env.example

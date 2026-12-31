@@ -64,6 +64,16 @@ const userSchema = new mongoose.Schema(
       reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       rejectionReason: { type: String, default: '' }
     },
+        notificationPreferences: {
+      email: {
+        type: Boolean,
+        default: true
+      },
+      inApp: {
+        type: Boolean,
+        default: true
+      }
+    },
     isActive: {
       type: Boolean,
       default: true

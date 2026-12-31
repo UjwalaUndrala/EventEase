@@ -17,7 +17,11 @@ const LoginPage = () => {
     const result = await login(email, password);
     setLoading(false);
     if (result.success) {
-      navigate('/dashboard');
+        const role = result.user.role;
+        let path = '/dashboard';
+        if (role === 'organizer') path = '/organizer/dashboard';
+        else if (role === 'admin') path = '/admin/dashboard';
+        navigate(path);
     }
   };
 
